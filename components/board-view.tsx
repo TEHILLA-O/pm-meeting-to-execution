@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { columnLabel, formatDay } from "@/lib/format";
 import type { Task, TaskColumn } from "@/lib/types";
 import { api, type WorkspaceData } from "@/lib/view";
+import { useAccess } from "./access";
 import { Avatar } from "./avatar";
 import { MoveMenu } from "./ui/menu";
 
@@ -21,6 +22,7 @@ export function BoardView() {
   const [data, setData] = useState<WorkspaceData | null>(null);
   const [projectId, setProjectId] = useState("all");
   const [error, setError] = useState<string | null>(null);
+  const access = useAccess();
 
   useEffect(() => {
     api<WorkspaceData>("/api/workspace")
@@ -49,7 +51,7 @@ export function BoardView() {
   if (!data) return <div className="h-64 rounded-card bg-paper-sunken" aria-busy="true" />;
 
   const projects = data.projects.filter((project) => data.tasks.some((task) => task.projectId === project.id));
-  const mode = data.integrations.trello === "live" ? "Trello is connected. New cards are created there after review." : "This is the mock board. Cards stay here until Trello keys are set.";
+  const mode = data.integrations.trello === "live" ? "Trello is connected. New cards are created there after review." : "This is the demo board. Cards stay here until Trello keys are set.";
 
   return (
     <div>
@@ -90,11 +92,15 @@ export function BoardView() {
                             <span className="block text-ink-faint">{formatDay(task.dueOn)}</span>
                           </span>
                         </span>
-                        <MoveMenu
-                          label="Move"
-                          options={columns.filter((item) => item !== task.column).map((item) => ({ value: item, label: columnLabel(item) }))}
-                          onPick={(value) => move(task, value)}
-                        />
+                        {access.canWrite ? (
+                          <MoveMenu
+                            label="Move"
+                            options={columns.filter((item) => item !== task.column).map((item) => ({ value: item, label: columnLabel(item) }))}
+                            onPick={(value) => move(task, value)}
+                          />
+                        ) : (
+                          <span className="text-xs text-ink-faint">View only</span>
+                        )}
                       </div>
                       <Link href={`/meetings/${task.meetingId}`} className="mt-3 inline-block text-xs font-semibold text-indigo">
                         Open meeting

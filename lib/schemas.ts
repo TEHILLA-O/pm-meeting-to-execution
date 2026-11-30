@@ -99,6 +99,46 @@ export const ActionPatchSchema = z.object({
   dismissed: z.boolean(),
 });
 
+export const LoginSchema = z.object({
+  password: z.string().min(1).max(200),
+});
+
+export const PushTasksSchema = z.object({
+  confirm: z.literal(true),
+  actionItemIds: z.array(z.string().trim().min(1).max(80)).min(1).max(40),
+});
+
+export const MoveTaskSchema = z.object({
+  column: z.enum(["todo", "doing", "review", "done"]),
+});
+
+export const ShareSchema = z.object({
+  confirm: z.literal(true),
+  target: z.enum(["slack", "notion", "sheets"]),
+});
+
+export const ApproveSchema = z.object({
+  confirm: z.literal(true),
+  subject: z.string().trim().max(180).optional(),
+  body: z.string().trim().max(8000).optional(),
+});
+
+export const ConfirmSchema = z.object({
+  confirm: z.literal(true),
+});
+
+export const RpcSchema = z.object({
+  jsonrpc: z.string().max(20).optional(),
+  id: z.union([z.string().max(80), z.number(), z.null()]).optional(),
+  method: z.string().trim().min(1).max(80),
+  params: z
+    .object({
+      name: z.string().trim().max(80).optional(),
+      arguments: z.record(z.string(), z.unknown()).optional(),
+    })
+    .optional(),
+});
+
 export const ExtractionPatchSchema = z.object({
   summary: z.string().trim().min(1).max(1500),
   decisions: z.array(z.object({

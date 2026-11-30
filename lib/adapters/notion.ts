@@ -1,3 +1,5 @@
+import { outbound } from "../outbound";
+
 function chunks(text: string): string[] {
   const parts: string[] = [];
   let rest = text;
@@ -15,7 +17,7 @@ export async function saveNotionNote(
 ): Promise<{ origin: "mock" | "notion"; externalId: string | null; error?: string }> {
   if (!env.NOTION_TOKEN || !env.NOTION_DATABASE_ID) return { origin: "mock", externalId: null };
   const titleKey = env.NOTION_TITLE_PROPERTY?.trim() || "Name";
-  const response = await fetchImpl("https://api.notion.com/v1/pages", {
+  const response = await outbound(fetchImpl, "https://api.notion.com/v1/pages", {
     method: "POST",
     headers: {
       authorization: `Bearer ${env.NOTION_TOKEN}`,

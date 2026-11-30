@@ -5,6 +5,8 @@ export type TrelloEnv = {
   [key: string]: string | undefined;
 };
 
+import { outbound } from "../outbound";
+
 export type TrelloCardInput = {
   localId: string;
   name: string;
@@ -52,7 +54,7 @@ export async function createTrelloCards(
     url.searchParams.set("desc", card.desc);
     if (card.due) url.searchParams.set("due", `${card.due}T17:00:00.000Z`);
     try {
-      const response = await fetchImpl(url, { method: "POST" });
+      const response = await outbound(fetchImpl, url, { method: "POST" });
       if (!response.ok) throw new Error(`Trello returned ${response.status}`);
       const body = (await response.json()) as { id?: string; shortUrl?: string; url?: string };
       results.push({

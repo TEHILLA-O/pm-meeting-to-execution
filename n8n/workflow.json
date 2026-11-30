@@ -50,6 +50,15 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json) }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{$env.API_KEY || ''}}"
+            }
+          ]
+        },
         "options": {}
       },
       "id": "c1a0b6a0-6e11-4a7e-9a11-0b6a0e111104",
@@ -57,7 +66,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [840, 400],
-      "notes": "Saves the meeting and extracts actions. Does not create tasks and does not send mail. A person reviews both in the app."
+      "notes": "Saves the meeting and extracts actions. Does not create tasks and does not send mail. A person reviews both in the app. Set API_KEY in n8n when the app requires a key."
     }
   ],
   "connections": {

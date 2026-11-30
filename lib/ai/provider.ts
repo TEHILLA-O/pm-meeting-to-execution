@@ -1,3 +1,4 @@
+import { outbound } from "../outbound";
 import { extractWithRules, type ExtractInput } from "../extract";
 import { extractionFromModel, ModelExtractionSchema } from "../schemas";
 import type { Extraction, ProviderName } from "../types";
@@ -69,22 +70,20 @@ function stripFence(text: string): string {
 }
 
 async function complete(provider: ProviderName, prompt: string, env: AiEnv, fetchImpl: typeof fetch): Promise<string> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
-  try {
     if (provider === "gemini") {
       const model = env.GEMINI_MODEL?.trim() || "gemini-2.0-flash";
-      const response = await fetchImpl(
+      const response = await outbound(
+        fetchImpl,
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_API_KEY}`,
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          signal: controller.signal,
           body: JSON.stringify({
             contents: [{ role: "user", parts: [{ text: prompt }] }],
             generationConfig: { temperature: 0.1, responseMimeType: "application/json" },
           }),
         },
+        { timeoutMs: 20000 },
       );
       if (!response.ok) throw new Error(`Gemini returned ${response.status}`);
       const body = (await response.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
@@ -94,13 +93,12 @@ async function complete(provider: ProviderName, prompt: string, env: AiEnv, fetc
     }
 
     const isGroq = provider === "groq";
-    const response = await fetchImpl(isGroq ? "https://api.groq.com/openai/v1/chat/completions" : "https://api.openai.com/v1/chat/completions", {
+    const response = await outbound(fetchImpl, isGroq ? "https://api.groq.com/openai/v1/chat/completions" : "https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: {
         "content-type": "application/json",
         authorization: `Bearer ${isGroq ? env.GROQ_API_KEY : env.OPENAI_API_KEY}`,
       },
-      signal: controller.signal,
       body: JSON.stringify({
         model: isGroq ? env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile" : env.OPENAI_MODEL?.trim() || "gpt-4o-mini",
         temperature: 0.1,
@@ -116,9 +114,6 @@ async function complete(provider: ProviderName, prompt: string, env: AiEnv, fetc
     const text = body.choices?.[0]?.message?.content ?? "";
     if (!text) throw new Error(`${isGroq ? "Groq" : "ChatGPT"} returned an empty response`);
     return text;
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 export async function extractMeetingContent(

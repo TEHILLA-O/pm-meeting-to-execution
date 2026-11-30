@@ -1,3 +1,5 @@
+import { outbound } from "../outbound";
+
 export type GmailDraftInput = {
   toEmail: string;
   toName: string;
@@ -28,7 +30,7 @@ export async function fileGmailDraft(
   fetchImpl: typeof fetch = fetch,
 ): Promise<{ origin: "mock" | "gmail"; externalId: string | null; error?: string }> {
   if (!gmailReady(env)) return { origin: "mock", externalId: null };
-  const response = await fetchImpl(DRAFTS_URL, {
+  const response = await outbound(fetchImpl, DRAFTS_URL, {
     method: "POST",
     headers: {
       authorization: `Bearer ${env.GMAIL_ACCESS_TOKEN}`,

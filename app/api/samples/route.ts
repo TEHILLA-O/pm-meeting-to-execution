@@ -5,8 +5,8 @@ import { PEOPLE } from "@/lib/studio";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-export function GET() {
-  return handle(() => ({
+export function GET(request: Request) {
+  return handle(request, () => ({
     samples: SAMPLES.map((sample) => ({
       ...sample,
       attendees: sample.attendeeIds.map((id) => {

@@ -6,6 +6,7 @@ import { columnLabel, formatDay, formatDayLong, priorityLabel, providerLabel, re
 import { pipelineFor } from "@/lib/stage";
 import type { ActionItem, Extraction, FollowUpDraft, Priority } from "@/lib/types";
 import { api, type MeetingData } from "@/lib/view";
+import { useAccess } from "./access";
 import { Avatar } from "./avatar";
 import { Pipeline } from "./pipeline";
 import { Button } from "./ui/button";
@@ -21,6 +22,8 @@ export function MeetingWorkspace({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const extractionRef = useRef<Extraction | null>(null);
+  const access = useAccess();
+  const locked = !access.canWrite;
 
   useEffect(() => {
     api<MeetingData>(`/api/meetings/${id}`)
@@ -40,7 +43,7 @@ export function MeetingWorkspace({ id }: { id: string }) {
   }, [data]);
 
   async function save(next: Extraction, payload = data) {
-    if (!payload) return;
+    if (!payload || !access.canWrite) return;
     setBusy("save");
     setError(null);
     try {
@@ -73,6 +76,7 @@ export function MeetingWorkspace({ id }: { id: string }) {
   }
 
   async function readAgain() {
+    if (!access.canWrite) return;
     setBusy("read");
     setError(null);
     setNotice(null);
@@ -92,7 +96,7 @@ export function MeetingWorkspace({ id }: { id: string }) {
   }
 
   async function createTasks() {
-    if (!data?.meeting.extraction) return;
+    if (!access.canWrite || !data?.meeting.extraction) return;
     const taken = new Set(data.tasks.map((task) => task.actionItemId));
     const actionItemIds = selected.filter((itemId) => {
       const item = data.meeting.extraction?.actionItems.find((action) => action.id === itemId);
@@ -118,6 +122,7 @@ export function MeetingWorkspace({ id }: { id: string }) {
   }
 
   async function approve(draft: FollowUpDraft) {
+    if (!access.canWrite) return;
     const view = edits[draft.id] ?? { subject: draft.subject, body: draft.body };
     setBusy(`mail-${draft.id}`);
     setError(null);
@@ -138,6 +143,7 @@ export function MeetingWorkspace({ id }: { id: string }) {
   }
 
   async function share(target: "slack" | "notion" | "sheets") {
+    if (!access.canWrite) return;
     setBusy(target);
     setError(null);
     try {
@@ -218,10 +224,10 @@ export function MeetingWorkspace({ id }: { id: string }) {
                 confirmLabel="Read again"
                 onConfirm={readAgain}
               >
-                <Button variant="quiet" type="button" disabled={busy !== null}>{busy === "read" ? "Reading" : "Read again"}</Button>
+                <Button variant="quiet" type="button" disabled={locked || busy !== null}>{busy === "read" ? "Reading" : "Read again"}</Button>
               </ConfirmDialog>
             ) : (
-              <Button type="button" onClick={readAgain} disabled={busy !== null}>{busy === "read" ? "Reading" : "Read the transcript"}</Button>
+              <Button type="button" onClick={readAgain} disabled={locked || busy !== null}>{busy === "read" ? "Reading" : "Read the transcript"}</Button>
             )}
           </div>
         </section>
@@ -230,7 +236,7 @@ export function MeetingWorkspace({ id }: { id: string }) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-display text-2xl">Action items</h2>
             {extraction ? (
-              <Button type="button" onClick={createTasks} disabled={busy !== null || readyCount === 0}>
+              <Button type="button" onClick={createTasks} disabled={locked || busy !== null || readyCount === 0}>
                 {busy === "tasks" ? "Creating" : data.integrations.trello === "live" ? `Create ${readyCount} in Trello` : `Create ${readyCount} on the board`}
               </Button>
             ) : null}
@@ -264,12 +270,14 @@ export function MeetingWorkspace({ id }: { id: string }) {
                           className="field"
                           aria-label="Action title"
                           value={item.title}
+                          readOnly={locked}
                           onChange={(event) => updateItem(item.id, { title: event.target.value })}
                           onBlur={() => extractionRef.current && save(extractionRef.current)}
                         />
                         <div className="mt-2 grid gap-2 sm:grid-cols-2">
                           <Choice
                             label={`Owner for ${item.title}`}
+                            disabled={locked}
                             value={item.ownerName && peopleOptions.some((option) => option.value === item.ownerName) ? item.ownerName : "none"}
                             options={peopleOptions}
                             onChange={(value) => {
@@ -281,6 +289,7 @@ export function MeetingWorkspace({ id }: { id: string }) {
                             className="field"
                             type="date"
                             aria-label={`Due date for ${item.title}`}
+                            disabled={locked}
                             value={item.dueOn ?? ""}
                             onChange={(event) => {
                               const next = updateItem(item.id, { dueOn: event.target.value || null, duePhrase: null });
@@ -291,6 +300,7 @@ export function MeetingWorkspace({ id }: { id: string }) {
                         <div className="mt-2 max-w-[11rem]">
                           <Choice
                             label={`Priority for ${item.title}`}
+                            disabled={locked}
                             value={item.priority}
                             options={[
                               { value: "high", label: "High" },
@@ -308,7 +318,8 @@ export function MeetingWorkspace({ id }: { id: string }) {
                           {taken.has(item.id) ? <span className="font-semibold text-pine">On the board</span> : (
                             <button
                               type="button"
-                              className="font-semibold text-ink-soft"
+                              className="font-semibold text-ink-soft disabled:opacity-40"
+                              disabled={locked}
                               onClick={() => {
                                 const next = updateItem(item.id, { dismissed: !item.dismissed });
                                 if (next) void save(next);
@@ -326,6 +337,7 @@ export function MeetingWorkspace({ id }: { id: string }) {
                 <Button
                   type="button"
                   variant="quiet"
+                  disabled={locked}
                   onClick={() => {
                     if (!extraction) return;
                     const added: ActionItem = {
@@ -390,7 +402,7 @@ export function MeetingWorkspace({ id }: { id: string }) {
                 <input
                   className="field"
                   value={draftView.subject}
-                  disabled={draft.status === "approved"}
+                  disabled={locked || draft.status === "approved"}
                   onChange={(event) => setEdits((current) => ({ ...current, [draft.id]: { ...draftView, subject: event.target.value } }))}
                 />
               </label>
@@ -399,7 +411,7 @@ export function MeetingWorkspace({ id }: { id: string }) {
                 <textarea
                   className="field min-h-64 leading-6"
                   value={draftView.body}
-                  disabled={draft.status === "approved"}
+                  disabled={locked || draft.status === "approved"}
                   onChange={(event) => setEdits((current) => ({ ...current, [draft.id]: { subject: draftView.subject, body: event.target.value } }))}
                 />
               </label>
@@ -407,7 +419,7 @@ export function MeetingWorkspace({ id }: { id: string }) {
                 {draft.status === "approved" ? (
                   <p className="text-sm text-pine">{draft.origin === "gmail" ? "Filed in Gmail as a draft. Nothing was sent." : "Held in the outbox. Nothing was sent."}</p>
                 ) : (
-                  <Button type="button" onClick={() => approve(draft)} disabled={busy !== null}>
+                  <Button type="button" onClick={() => approve(draft)} disabled={locked || busy !== null}>
                     {busy === `mail-${draft.id}` ? "Filing" : "Approve follow up"}
                   </Button>
                 )}
@@ -425,13 +437,13 @@ export function MeetingWorkspace({ id }: { id: string }) {
           <div className="mt-5 space-y-2 border-t border-line pt-4">
             <p className="text-xs text-ink-faint">Also share after you confirm. Nothing posts on its own.</p>
             <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" variant="quiet" disabled={!extraction || busy !== null || data.slack?.status === "approved"} onClick={() => share("slack")}>
+              <Button type="button" size="sm" variant="quiet" disabled={locked || !extraction || busy !== null || data.slack?.status === "approved"} onClick={() => share("slack")}>
                 {data.slack?.status === "approved" ? "Team note approved" : busy === "slack" ? "Posting" : "Approve team note"}
               </Button>
-              <Button type="button" size="sm" variant="quiet" disabled={!extraction || busy !== null} onClick={() => share("notion")}>
+              <Button type="button" size="sm" variant="quiet" disabled={locked || !extraction || busy !== null} onClick={() => share("notion")}>
                 {busy === "notion" ? "Saving" : "Save to Notion"}
               </Button>
-              <Button type="button" size="sm" variant="quiet" disabled={!extraction || busy !== null} onClick={() => share("sheets")}>
+              <Button type="button" size="sm" variant="quiet" disabled={locked || !extraction || busy !== null} onClick={() => share("sheets")}>
                 {busy === "sheets" ? "Logging" : "Log to the sheet"}
               </Button>
             </div>

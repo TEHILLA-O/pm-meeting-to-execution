@@ -1,3 +1,5 @@
+import { outbound } from "../outbound";
+
 export type SheetRowInput = string[];
 
 export async function appendSheetRows(
@@ -7,7 +9,7 @@ export async function appendSheetRows(
 ): Promise<{ origin: "mock" | "sheets"; error?: string }> {
   if (!env.GOOGLE_ACCESS_TOKEN || !env.GOOGLE_SHEET_ID) return { origin: "mock" };
   const range = encodeURIComponent(env.GOOGLE_SHEET_RANGE?.trim() || "Sheet1!A:G");
-  const response = await fetchImpl(
+  const response = await outbound(fetchImpl,
     `https://sheets.googleapis.com/v4/spreadsheets/${env.GOOGLE_SHEET_ID}/values/${range}:append?valueInputOption=USER_ENTERED`,
     {
       method: "POST",
