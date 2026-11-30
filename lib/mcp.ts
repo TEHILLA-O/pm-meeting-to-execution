@@ -98,13 +98,13 @@ export async function handleMcp(body: unknown) {
   const args = message.params?.arguments ?? {};
   try {
     if (name === "list_meetings" || name === "list_tasks") {
-      const workspace = workspacePayload();
+      const workspace = await workspacePayload();
       const payload = name === "list_tasks" ? workspace.tasks : { meetings: workspace.meetings, drafts: workspace.drafts, tasks: workspace.tasks };
       return ok(id, toolText(payload));
     }
     if (name === "get_meeting") {
       const meetingId = typeof args.meetingId === "string" ? args.meetingId : "";
-      return ok(id, toolText(meetingPayload(meetingId)));
+      return ok(id, toolText(await meetingPayload(meetingId)));
     }
     if (name === "ingest_transcript") {
       const parsed = CreateMeetingSchema.safeParse({

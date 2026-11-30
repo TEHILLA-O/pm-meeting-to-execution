@@ -68,6 +68,7 @@ export function Dashboard() {
           <h2 className="font-display text-2xl">Recent meetings</h2>
           <p className="text-xs text-ink-faint">{providerLabel(data.integrations.reader)}</p>
         </div>
+        {data.meetings.length === 0 ? <p className="text-sm text-ink-soft">No meetings yet. A new one appears here after it is saved.</p> : null}
         <ul className="divide-y divide-line">
           {data.meetings.map((meeting) => {
             const tasks = data.tasks.filter((task) => task.meetingId === meeting.id);

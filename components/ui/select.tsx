@@ -10,15 +10,17 @@ export function Choice({
   options,
   label,
   className,
+  disabled,
 }: {
   value: string;
   onChange: (value: string) => void;
   options: { value: string; label: string }[];
   label: string;
   className?: string;
+  disabled?: boolean;
 }) {
   return (
-    <Select.Root value={value} onValueChange={onChange}>
+    <Select.Root value={value} onValueChange={onChange} disabled={disabled}>
       <Select.Trigger
         aria-label={label}
         className={cn(

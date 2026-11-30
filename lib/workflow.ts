@@ -8,6 +8,7 @@ import { postSlackMessage } from "./adapters/slack";
 import { integrationStatus } from "./adapters/status";
 import { createTrelloCards } from "./adapters/trello";
 import { buildDrafts, buildSlackNote } from "./followups";
+import { recordAudit } from "./audit";
 import { HttpError } from "./http";
 import { nid } from "./ids";
 import { ExtractionPatchSchema } from "./schemas";
@@ -74,8 +75,8 @@ function syncNotes(db: Database, meeting: Meeting) {
   });
 }
 
-export function workspacePayload() {
-  const db = getDb();
+export async function workspacePayload() {
+  const db = (await getDb());
   return {
     studio: "Marlow Studio",
     projects: PROJECTS,
@@ -93,8 +94,8 @@ export function workspacePayload() {
   };
 }
 
-export function meetingPayload(id: string) {
-  const db = getDb();
+export async function meetingPayload(id: string) {
+  const db = (await getDb());
   const meeting = requireMeeting(db, id);
   return {
     meeting,
@@ -137,43 +138,46 @@ export async function createMeeting(input: z.infer<typeof CreateMeetingSchema>, 
     createdAt: new Date().toISOString(),
   };
   if (extract) await readInto(meeting);
-  updateDb((db) => {
+  await updateDb((db) => {
     db.meetings.unshift(meeting);
     if (meeting.extraction) syncNotes(db, meeting);
   });
+  await recordAudit({ action: "meeting.created", target: meeting.id, detail: meeting.source });
   return meetingPayload(meeting.id);
 }
 
 export async function extractStoredMeeting(id: string) {
-  const existing = requireMeeting(getDb(), id);
+  const existing = requireMeeting((await getDb()), id);
   if (!existing.transcript.trim()) throw new HttpError(400, "Add a transcript first.");
   const meeting: Meeting = { ...existing, attendees: existing.attendees.map((person) => ({ ...person })) };
   await readInto(meeting);
-  updateDb((db) => {
+  await updateDb((db) => {
     const index = db.meetings.findIndex((item) => item.id === id);
     db.meetings[index] = meeting;
     syncNotes(db, meeting);
   });
+  await recordAudit({ action: "meeting.extracted", target: id, detail: meeting.provider });
   return meetingPayload(id);
 }
 
-export function saveExtraction(id: string, extraction: Extraction) {
+export async function saveExtraction(id: string, extraction: Extraction) {
   const parsed = ExtractionPatchSchema.safeParse(extraction);
   if (!parsed.success) throw new HttpError(400, "The action list needs a title on every item.");
-  updateDb((db) => {
+  await updateDb((db) => {
     const meeting = requireMeeting(db, id);
     meeting.extraction = parsed.data;
     syncNotes(db, meeting);
   });
+  await recordAudit({ action: "meeting.edited", target: id });
   return meetingPayload(id);
 }
 
 export async function pushTasks(id: string, actionItemIds: string[], confirm: boolean) {
   if (confirm !== true) throw new HttpError(400, "Confirm on the review screen before tasks are created.");
-  const meeting = requireMeeting(getDb(), id);
+  const meeting = requireMeeting((await getDb()), id);
   if (!meeting.extraction) throw new HttpError(400, "Read the transcript before creating tasks.");
   const wanted = new Set(actionItemIds);
-  const existing = new Set(getDb().tasks.filter((task) => task.meetingId === id).map((task) => task.actionItemId));
+  const existing = new Set((await getDb()).tasks.filter((task) => task.meetingId === id).map((task) => task.actionItemId));
   const chosen = meeting.extraction.actionItems.filter((item) => wanted.has(item.id) && !item.dismissed && !existing.has(item.id));
   if (chosen.length === 0) throw new HttpError(400, "Choose at least one new action.");
 
@@ -209,7 +213,7 @@ export async function pushTasks(id: string, actionItemIds: string[], confirm: bo
   );
 
   const failures: string[] = [];
-  updateDb((db) => {
+  await updateDb((db) => {
     for (const { task } of prepared) {
       const card = remote.find((result) => result.localId === task.id);
       if (card?.error) {
@@ -223,25 +227,27 @@ export async function pushTasks(id: string, actionItemIds: string[], confirm: bo
     }
   });
   if (failures.length === prepared.length) throw new HttpError(502, failures[0] ?? "The task board did not accept the cards.");
+  await recordAudit({ action: "tasks.created", target: id, detail: String(prepared.length - failures.length) });
 
-  return { ...meetingPayload(id), failures };
+  return { ...(await meetingPayload(id)), failures };
 }
 
-export function moveTask(id: string, column: TaskColumn) {
+export async function moveTask(id: string, column: TaskColumn) {
   const parsed = ColumnSchema.safeParse(column);
   if (!parsed.success) throw new HttpError(400, "That column is not on the board.");
-  updateDb((db) => {
+  await updateDb((db) => {
     const task = db.tasks.find((item) => item.id === id);
     if (!task) throw new HttpError(404, "That task is not on the board.");
     task.column = parsed.data;
   });
-  const task = getDb().tasks.find((item) => item.id === id);
+  await recordAudit({ action: "task.moved", target: id, detail: parsed.data });
+  const task = (await getDb()).tasks.find((item) => item.id === id);
   return { task };
 }
 
 export async function approveFollowUp(id: string, confirm: boolean, edits?: { subject?: string; body?: string }) {
   if (confirm !== true) throw new HttpError(400, "Approve the draft before it is filed. Nothing is sent on its own.");
-  const current = getDb().drafts.find((draft) => draft.id === id);
+  const current = (await getDb()).drafts.find((draft) => draft.id === id);
   if (!current) throw new HttpError(404, "That draft is not on the board.");
   if (edits?.subject?.trim()) current.subject = edits.subject.trim().slice(0, 180);
   if (typeof edits?.body === "string" && edits.body.trim()) current.body = edits.body.trim().slice(0, 8000);
@@ -253,7 +259,7 @@ export async function approveFollowUp(id: string, confirm: boolean, edits?: { su
   );
   if (filed.error) throw new HttpError(502, filed.error);
 
-  updateDb((db) => {
+  await updateDb((db) => {
     const draft = db.drafts.find((item) => item.id === id);
     if (!draft) return;
     draft.subject = current.subject;
@@ -263,13 +269,14 @@ export async function approveFollowUp(id: string, confirm: boolean, edits?: { su
     draft.externalId = filed.externalId;
     draft.approvedAt = new Date().toISOString();
   });
-  const draft = getDb().drafts.find((item) => item.id === id) as FollowUpDraft;
+  const draft = (await getDb()).drafts.find((item) => item.id === id) as FollowUpDraft;
+  await recordAudit({ action: "followup.approved", target: id, detail: filed.origin });
   return { draft, filed: filed.origin };
 }
 
 export async function shareMeeting(id: string, target: "slack" | "notion" | "sheets", confirm: boolean) {
   if (confirm !== true) throw new HttpError(400, "Confirm before anything is shared.");
-  const meeting = requireMeeting(getDb(), id);
+  const meeting = requireMeeting((await getDb()), id);
   if (!meeting.extraction) throw new HttpError(400, "Read the transcript before sharing notes.");
   const note = buildSlackNote({
     meetingId: meeting.id,
@@ -280,11 +287,11 @@ export async function shareMeeting(id: string, target: "slack" | "notion" | "she
   });
 
   if (target === "slack") {
-    const existing = getDb().slack.find((item) => item.meetingId === id);
+    const existing = (await getDb()).slack.find((item) => item.meetingId === id);
     if (existing?.status === "approved") return meetingPayload(id);
     const posted = await postSlackMessage(note, process.env);
     if (posted.error) throw new HttpError(502, posted.error);
-    updateDb((db) => {
+    await updateDb((db) => {
       db.slack = db.slack.filter((item) => item.meetingId !== id);
       db.slack.push({
         id: `${id}_slack`,
@@ -296,13 +303,14 @@ export async function shareMeeting(id: string, target: "slack" | "notion" | "she
         approvedAt: new Date().toISOString(),
       });
     });
+    await recordAudit({ action: "meeting.shared", target: id, detail: "slack" });
     return meetingPayload(id);
   }
 
   if (target === "notion") {
     const saved = await saveNotionNote({ title: meeting.title, body: note }, process.env);
     if (saved.error) throw new HttpError(502, saved.error);
-    updateDb((db) => {
+    await updateDb((db) => {
       db.notion.unshift({
         id: nid("note"),
         meetingId: id,
@@ -313,6 +321,7 @@ export async function shareMeeting(id: string, target: "slack" | "notion" | "she
         savedAt: new Date().toISOString(),
       });
     });
+    await recordAudit({ action: "meeting.shared", target: id, detail: "notion" });
     return meetingPayload(id);
   }
 
@@ -321,7 +330,7 @@ export async function shareMeeting(id: string, target: "slack" | "notion" | "she
     .map((item) => [projectName(meeting.projectId), meeting.title, item.title, item.ownerName ?? "Unassigned", item.dueOn ?? "", item.priority, item.sourceQuote]);
   const appended = await appendSheetRows(rows, process.env);
   if (appended.error) throw new HttpError(502, appended.error);
-  updateDb((db) => {
+  await updateDb((db) => {
     const when = new Date().toISOString();
     for (const row of rows) {
       db.sheets.unshift({
@@ -338,6 +347,7 @@ export async function shareMeeting(id: string, target: "slack" | "notion" | "she
       });
     }
   });
+  await recordAudit({ action: "meeting.shared", target: id, detail: "sheets" });
   return meetingPayload(id);
 }
 
@@ -383,8 +393,9 @@ function speakersFrom(transcript: string): Attendee[] {
   return [...names].map((name) => ({ name, email: "" }));
 }
 
-export function restoreSample() {
-  resetDb();
+export async function restoreSample() {
+  await resetDb();
+  await recordAudit({ action: "sample.restored", target: "studio" });
   return workspacePayload();
 }
 

@@ -4,7 +4,11 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const endpoints = [
-  { method: "GET", path: "/api/health", purpose: "Reader and adapter mode." },
+  { method: "GET", path: "/api/health", purpose: "Storage, auth, and which integrations are live or demo." },
+  { method: "GET", path: "/api/auth/session", purpose: "Whether this browser can change the studio." },
+  { method: "POST", path: "/api/auth/login", purpose: "Start an admin session. Sets an httpOnly cookie." },
+  { method: "POST", path: "/api/auth/logout", purpose: "End the admin session." },
+  { method: "GET", path: "/api/audit", purpose: "Recent sensitive actions. Admin only." },
   { method: "GET", path: "/api/workspace", purpose: "Meetings, tasks, drafts, and projects." },
   { method: "POST", path: "/api/meetings", purpose: "Save a pasted transcript." },
   { method: "POST", path: "/api/meetings/upload", purpose: "Upload a txt, vtt, or srt file." },
@@ -22,11 +26,11 @@ const endpoints = [
   { method: "POST", path: "/api/mcp", purpose: "Stateless MCP endpoint for the same actions." },
 ];
 
-export function GET() {
-  return handle(() => ({
+export function GET(request: Request) {
+  return handle(request, () => ({
     name: "Meeting to Execution",
     studio: "Marlow Studio",
-    note: "Drafts and tasks wait for a person to confirm. Nothing is sent on its own.",
+    note: "Drafts and tasks wait for a person to confirm. Nothing is sent on its own. Writes need an admin session, or an API key when that key is set.",
     endpoints,
   }));
 }

@@ -6,6 +6,7 @@ import { SAMPLES } from "@/lib/samples";
 import { PEOPLE, PROJECTS } from "@/lib/studio";
 import type { Attendee } from "@/lib/types";
 import { api, type MeetingData } from "@/lib/view";
+import { useAccess } from "./access";
 import { Button } from "./ui/button";
 import { Choice } from "./ui/select";
 
@@ -29,6 +30,8 @@ export function Intake() {
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const access = useAccess();
+  const locked = !access.canWrite;
 
   function chooseProject(nextId: string) {
     setProjectId(nextId);
@@ -213,13 +216,13 @@ export function Intake() {
         ) : null}
 
         <div className="flex flex-wrap gap-2">
-          <Button type="button" onClick={readPasted} disabled={busy !== null}>
+          <Button type="button" onClick={readPasted} disabled={locked || busy !== null}>
             {busy === "read" ? "Reading" : "Read the transcript"}
           </Button>
-          <Button type="button" variant="quiet" onClick={readFile} disabled={busy !== null}>
+          <Button type="button" variant="quiet" onClick={readFile} disabled={locked || busy !== null}>
             {busy === "upload" ? "Reading file" : "Upload and read"}
           </Button>
-          <Button type="button" variant="ghost" onClick={simulate} disabled={busy !== null}>
+          <Button type="button" variant="ghost" onClick={simulate} disabled={locked || busy !== null}>
             {busy === "fireflies" ? "Receiving" : "Simulate Fireflies"}
           </Button>
         </div>
