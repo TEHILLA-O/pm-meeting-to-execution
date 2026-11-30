@@ -1,0 +1,83 @@
+{
+  "name": "Meeting to Execution",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "meeting-to-execution",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "c1a0b6a0-6e11-4a7e-9a11-0b6a0e111101",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "meeting-to-execution"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [1],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "c1a0b6a0-6e11-4a7e-9a11-0b6a0e111102",
+      "name": "Monday morning",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 540]
+    },
+    {
+      "parameters": {
+        "jsCode": "const root = $json.body && Object.keys($json.body).length ? $json.body : $json;\nconst today = new Date().toISOString().slice(0, 10);\nconst transcript = typeof root.transcript === 'string' && root.transcript.trim()\n  ? root.transcript\n  : 'Amara Okonkwo: Decision: we keep the Monday review on the calendar.\\nJonah Ellis: I will send the notes by Friday.';\nreturn [{\n  json: {\n    title: root.title || 'Monday meeting read',\n    projectId: root.projectId || 'solace',\n    heldOn: String(root.heldOn || root.date || today).slice(0, 10),\n    source: 'fireflies',\n    transcript,\n    attendees: Array.isArray(root.attendees) && root.attendees.length ? root.attendees : [\n      { name: 'Amara Okonkwo', email: 'amara@marlow.studio' },\n      { name: 'Jonah Ellis', email: 'jonah@marlow.studio' }\n    ]\n  }\n}];"
+      },
+      "id": "c1a0b6a0-6e11-4a7e-9a11-0b6a0e111103",
+      "name": "Normalize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [540, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.APP_BASE_URL || 'http://localhost:3000'}}/api/pipeline",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "c1a0b6a0-6e11-4a7e-9a11-0b6a0e111104",
+      "name": "Extract for review",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [840, 400],
+      "notes": "Saves the meeting and extracts actions. Does not create tasks and does not send mail. A person reviews both in the app."
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "Normalize", "type": "main", "index": 0 }]]
+    },
+    "Monday morning": {
+      "main": [[{ "node": "Normalize", "type": "main", "index": 0 }]]
+    },
+    "Normalize": {
+      "main": [[{ "node": "Extract for review", "type": "main", "index": 0 }]]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "active": false
+}
