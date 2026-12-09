@@ -51,7 +51,7 @@ export function BoardView() {
   if (!data) return <div className="h-64 rounded-card bg-paper-sunken" aria-busy="true" />;
 
   const projects = data.projects.filter((project) => data.tasks.some((task) => task.projectId === project.id));
-  const mode = data.integrations.trello === "live" ? "Trello is connected. New cards are created there after review." : "This is the demo board. Cards stay here until Trello keys are set.";
+  const mode = data.integrations.trello === "live" ? "Trello is connected. New cards are created there after review." : "This is the sample board. Cards stay here until Trello keys are set.";
 
   return (
     <div>

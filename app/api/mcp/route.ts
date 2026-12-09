@@ -25,7 +25,7 @@ export function POST(request: Request) {
     if (apiKeyConfigured()) {
       if (!apiKeyMatches(presentedApiKey(request))) throw new HttpError(401, "This endpoint needs an API key.");
     } else if (writing && !identify(request).writer) {
-      if (!authConfigured()) throw new HttpError(403, "This demo is read only. Set an admin password to make changes.");
+      if (!authConfigured()) throw new HttpError(403, "This site is read only. Set an admin password to make changes.");
       throw new HttpError(401, "Sign in to change the studio.");
     }
     return handleMcp(parsed.data);

@@ -54,7 +54,7 @@ function Banner() {
   if (!access.ready || access.canWrite || pathname === "/sign-in") return null;
   const message = access.authConfigured
     ? "This studio is read only until you sign in."
-    : "This demo is read only. Set an admin password before anyone can change it.";
+    : "This site is read only. Set an admin password before anyone can change it.";
   return (
     <div role="status" className="mb-4 rounded-2xl border border-line bg-[#fbf6ea] px-4 py-3 text-sm leading-6 text-[#7a5b16]">
       <p>{message}</p>

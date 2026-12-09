@@ -44,7 +44,7 @@ function refuse(actor: Actor) {
   if (actor.writer) return;
   if (apiKeyConfigured() && !authConfigured()) throw new HttpError(401, "This request needs an API key.");
   if (apiKeyConfigured()) throw new HttpError(401, "This request needs an API key or an admin session.");
-  if (!authConfigured()) throw new HttpError(403, "This demo is read only. Set an admin password to make changes.");
+  if (!authConfigured()) throw new HttpError(403, "This site is read only. Set an admin password to make changes.");
   throw new HttpError(401, "Sign in to change the studio.");
 }
 
