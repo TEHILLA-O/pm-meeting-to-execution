@@ -54,7 +54,7 @@ export function IntegrationsView() {
     <div className="mx-auto max-w-3xl">
       <h1 className="font-display text-4xl leading-none">Connections</h1>
       <p className="mt-3 text-sm leading-6 text-ink-soft">
-        Every adapter stays in demo mode until its keys are present. Outgoing notes stay drafts until you approve them. Storage is {access.storage === "postgres" ? "Postgres" : "demo memory"}.
+        Every adapter stays off until its keys are present. Outgoing notes stay drafts until you approve them. Storage is {access.storage === "postgres" ? "Postgres" : "demo memory"}.
       </p>
       {error ? <p role="alert" className="mt-4 text-sm text-rose">{error}</p> : null}
       <ul className="mt-6 space-y-3">

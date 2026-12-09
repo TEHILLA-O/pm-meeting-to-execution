@@ -46,7 +46,7 @@ export function SignInForm() {
   if (!access.authConfigured) {
     return (
       <div className="mx-auto max-w-md">
-        <h1 className="font-display text-4xl leading-none">Read only demo</h1>
+        <h1 className="font-display text-4xl leading-none">Read only</h1>
         <p className="mt-3 text-sm leading-6 text-ink-soft">
           No admin password is set, so this studio can be viewed and nothing in it can be changed. Set ADMIN_PASSWORD to at least 8 characters, then come back to sign in.
         </p>
